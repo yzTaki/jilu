@@ -3,6 +3,7 @@ package com.yztaki.jilu
 import com.yztaki.jilu.data.model.AppSettings
 import com.yztaki.jilu.data.model.BillingCycle
 import com.yztaki.jilu.data.model.CurrencyCode
+import com.yztaki.jilu.data.model.IconPreset
 import com.yztaki.jilu.data.model.ImportMode
 import com.yztaki.jilu.data.model.Subscription
 import com.yztaki.jilu.data.model.SubscriptionBackup
@@ -245,5 +246,49 @@ class SubscriptionCoreTest {
         assertEquals("jilu-v1.2.0-release.apk", release.apkAssetName)
         assertEquals(7340032L, release.apkSizeBytes)
         assertTrue(release.changelog.contains("深色模式优化"))
+    }
+
+    @Test
+    fun upcomingBucketsAndRemainingMonthCalculationMatchRedesign() {
+        // Reference date: Thu Dec 10, 2026
+        val today = LocalDate.of(2026, 12, 10)
+        val settings = AppSettings(baseCurrency = CurrencyCode.CNY)
+        val subs = listOf(
+            Subscription(id = "1", name = "中国联通", amount = 39.0, firstBillingDate = LocalDate.of(2026, 12, 1)),
+            Subscription(id = "2", name = "网易云音乐", amount = 4.0, firstBillingDate = LocalDate.of(2026, 12, 8)),
+            Subscription(
+                id = "3",
+                name = "iCloud",
+                amount = 17.0,
+                firstBillingDate = LocalDate.of(2026, 12, 17),
+                iconPreset = IconPreset.ICLOUD,
+                customIconBase64 = "dGVzdA=="
+            ),
+            Subscription(id = "4", name = "VPN", amount = 2.0, firstBillingDate = LocalDate.of(2026, 12, 20)),
+            Subscription(id = "5", name = "原神", amount = 30.0, firstBillingDate = LocalDate.of(2026, 12, 24))
+        )
+
+        val summary = SubscriptionCalculator.computeSummary(subs, settings, today)
+        assertEquals(92.0, summary.currentMonthActualTotal, 0.001)
+        assertEquals(49.0, summary.currentMonthRemainingTotal, 0.001)
+        assertEquals(2, summary.currentMonthPaidCount)
+        assertEquals(5, summary.currentMonthChargeCount)
+        assertEquals(setOf(1, 8, 17, 20, 24), summary.currentMonthRenewalDays)
+        assertEquals("iCloud", summary.nextSpotlightCharge?.subscription?.name)
+        assertEquals(
+            listOf("下周", "十二月晚些时候", "一月"),
+            summary.upcomingBuckets.map { it.title }
+        )
+
+        // Verify customIconBase64 and iconPreset round-trip & v1.0.0 backward compatibility
+        val backup = SubscriptionBackup(
+            exportedAt = "2026-12-10T15:30:00",
+            settings = settings,
+            subscriptions = subs
+        )
+        val decoded = SubscriptionJsonCodec.decode(SubscriptionJsonCodec.encode(backup))
+        val icloud = decoded.subscriptions.first { it.id == "3" }
+        assertEquals(IconPreset.ICLOUD, icloud.iconPreset)
+        assertEquals("dGVzdA==", icloud.customIconBase64)
     }
 }

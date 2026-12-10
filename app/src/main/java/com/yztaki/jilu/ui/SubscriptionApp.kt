@@ -1,65 +1,71 @@
 package com.yztaki.jilu.ui
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yztaki.jilu.BuildConfig
 import com.yztaki.jilu.data.model.AppSettings
+import com.yztaki.jilu.data.model.CurrencyCode
 import com.yztaki.jilu.data.model.ImportMode
+import com.yztaki.jilu.data.model.SortOption
 import com.yztaki.jilu.data.model.Subscription
+import com.yztaki.jilu.data.model.SubscriptionCategory
 import com.yztaki.jilu.data.model.SubscriptionPresets
+import com.yztaki.jilu.data.model.SubscriptionStatus
+import com.yztaki.jilu.data.model.ThemeMode
 import com.yztaki.jilu.data.update.AppUpdater
 import com.yztaki.jilu.domain.SubscriptionCalculator
+import com.yztaki.jilu.ui.components.FloatingCapsuleTabBar
+import com.yztaki.jilu.ui.components.MainCapsuleTab
 import com.yztaki.jilu.ui.screens.AddEditSubscriptionDialog
 import com.yztaki.jilu.ui.screens.AnalyticsScreen
 import com.yztaki.jilu.ui.screens.CalendarScreen
 import com.yztaki.jilu.ui.screens.OverviewScreen
 import com.yztaki.jilu.ui.screens.SettingsScreen
 import com.yztaki.jilu.ui.screens.SubscriptionDetailSheet
+import com.yztaki.jilu.ui.screens.UpcomingScreen
 import com.yztaki.jilu.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -68,14 +74,10 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-private enum class AppTab(
-    val label: String,
-    val icon: ImageVector
-) {
-    OVERVIEW("总览", Icons.Rounded.Home),
-    CALENDAR("日历", Icons.Rounded.CalendarMonth),
-    ANALYTICS("统计", Icons.Rounded.PieChart),
-    SETTINGS("设置", Icons.Rounded.Settings)
+private enum class SubPage {
+    CALENDAR,
+    ANALYTICS,
+    SETTINGS
 }
 
 @Composable
@@ -292,22 +294,23 @@ fun SubscriptionApp(
 fun SubscriptionAppContent(
     uiState: SubscriptionUiState,
     updateUiState: UpdateUiState = UpdateUiState(),
+    initialCapsuleTab: MainCapsuleTab = MainCapsuleTab.UPCOMING,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onSearchQueryChange: (String) -> Unit = {},
     onStatusFilterChange: (StatusFilter) -> Unit = {},
-    onCategoryFilterChange: (com.yztaki.jilu.data.model.SubscriptionCategory?) -> Unit = {},
-    onSortOptionChange: (com.yztaki.jilu.data.model.SortOption) -> Unit = {},
+    onCategoryFilterChange: (SubscriptionCategory?) -> Unit = {},
+    onSortOptionChange: (SortOption) -> Unit = {},
     onPreviousMonth: () -> Unit = {},
     onNextMonth: () -> Unit = {},
     onJumpCurrentMonth: () -> Unit = {},
     onToggleDate: (LocalDate) -> Unit = {},
     onSaveSubscription: (Subscription, Boolean) -> Unit = { _, _ -> },
-    onUpdateSubscriptionStatus: (Subscription, com.yztaki.jilu.data.model.SubscriptionStatus) -> Unit = { _, _ -> },
+    onUpdateSubscriptionStatus: (Subscription, SubscriptionStatus) -> Unit = { _, _ -> },
     onDeleteSubscription: (Subscription) -> Unit = {},
-    onBaseCurrencyChange: (com.yztaki.jilu.data.model.CurrencyCode) -> Unit = {},
+    onBaseCurrencyChange: (CurrencyCode) -> Unit = {},
     onMonthlyBudgetChange: (Double?) -> Unit = {},
-    onThemeModeChange: (com.yztaki.jilu.data.model.ThemeMode) -> Unit = {},
-    onUpdateExchangeRate: (com.yztaki.jilu.data.model.CurrencyCode, Double) -> Unit = { _, _ -> },
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onUpdateExchangeRate: (CurrencyCode, Double) -> Unit = { _, _ -> },
     onResetExchangeRates: () -> Unit = {},
     onExportJsonClick: () -> Unit = {},
     onImportJsonClick: () -> Unit = {},
@@ -316,87 +319,60 @@ fun SubscriptionAppContent(
     onCheckUpdateClick: () -> Unit = {},
     onOpenGitHubClick: () -> Unit = {}
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(AppTab.OVERVIEW) }
+    var selectedCapsuleTab by rememberSaveable { mutableStateOf(initialCapsuleTab) }
+    var activeSubPage by rememberSaveable { mutableStateOf<SubPage?>(null) }
     var inspectedSubscriptionId by remember { mutableStateOf<String?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var editingSubscription by remember { mutableStateOf<Subscription?>(null) }
+
+    BackHandler(enabled = activeSubPage != null) {
+        activeSubPage = null
+    }
+
+    // Keep status bar icons crisp white over the dark/warm gradient headers of Upcoming & Subscriptions tabs
+    val view = LocalView.current
+    val systemDark = isSystemInDarkTheme()
+    val effectiveDarkTheme = when (uiState.settings.themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val useLightStatusBarIcons = activeSubPage != null && !effectiveDarkTheme
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
+                useLightStatusBarIcons
+        }
+    }
 
     val inspectedSubscription = remember(inspectedSubscriptionId, uiState.subscriptions) {
         inspectedSubscriptionId?.let { id -> uiState.subscriptions.firstOrNull { it.id == id } }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-            if (selectedTab == AppTab.OVERVIEW || selectedTab == AppTab.CALENDAR) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        editingSubscription = null
-                        showEditor = true
-                    },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("添加订阅") },
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            }
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp
-            ) {
-                AppTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label
-                            )
-                        },
-                        label = { Text(tab.label) }
-                    )
-                }
-            }
-        }
-    ) { innerPadding ->
-        when (selectedTab) {
-            AppTab.OVERVIEW -> OverviewScreen(
-                uiState = uiState,
-                onSearchQueryChange = onSearchQueryChange,
-                onStatusFilterChange = onStatusFilterChange,
-                onCategoryFilterChange = onCategoryFilterChange,
-                onSortOptionChange = onSortOptionChange,
-                onSubscriptionClick = { inspectedSubscriptionId = it.id },
-                onAddClick = {
-                    editingSubscription = null
-                    showEditor = true
-                },
-                modifier = Modifier.padding(innerPadding)
-            )
-
-            AppTab.CALENDAR -> CalendarScreen(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        when (val subPage = activeSubPage) {
+            SubPage.CALENDAR -> CalendarScreen(
                 uiState = uiState,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
                 onJumpCurrentMonth = onJumpCurrentMonth,
                 onToggleDate = onToggleDate,
                 onSubscriptionClick = { inspectedSubscriptionId = it.id },
-                modifier = Modifier.padding(innerPadding)
+                onBack = { activeSubPage = null }
             )
 
-            AppTab.ANALYTICS -> AnalyticsScreen(
+            SubPage.ANALYTICS -> AnalyticsScreen(
                 uiState = uiState,
                 onSubscriptionClick = { inspectedSubscriptionId = it.id },
-                modifier = Modifier.padding(innerPadding)
+                onBack = { activeSubPage = null }
             )
 
-            AppTab.SETTINGS -> SettingsScreen(
+            SubPage.SETTINGS -> SettingsScreen(
                 uiState = uiState,
                 updateUiState = updateUiState,
                 onBaseCurrencyChange = onBaseCurrencyChange,
@@ -410,9 +386,57 @@ fun SubscriptionAppContent(
                 onClearAllData = onClearAllData,
                 onCheckUpdateClick = onCheckUpdateClick,
                 onOpenGitHubClick = onOpenGitHubClick,
-                modifier = Modifier.padding(innerPadding)
+                onBack = { activeSubPage = null }
+            )
+
+            null -> when (selectedCapsuleTab) {
+                MainCapsuleTab.UPCOMING -> UpcomingScreen(
+                    uiState = uiState,
+                    onSubscriptionClick = { inspectedSubscriptionId = it.id },
+                    onAddClick = {
+                        editingSubscription = null
+                        showEditor = true
+                    },
+                    onOpenSettings = { activeSubPage = SubPage.SETTINGS },
+                    onOpenCalendar = { activeSubPage = SubPage.CALENDAR }
+                )
+
+                MainCapsuleTab.SUBSCRIPTIONS -> OverviewScreen(
+                    uiState = uiState,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onStatusFilterChange = onStatusFilterChange,
+                    onCategoryFilterChange = onCategoryFilterChange,
+                    onSortOptionChange = onSortOptionChange,
+                    onSubscriptionClick = { inspectedSubscriptionId = it.id },
+                    onAddClick = {
+                        editingSubscription = null
+                        showEditor = true
+                    },
+                    onOpenSettings = { activeSubPage = SubPage.SETTINGS },
+                    onOpenAnalytics = { activeSubPage = SubPage.ANALYTICS }
+                )
+            }
+        }
+
+        // Floating dual-capsule bottom tab bar on main screens
+        if (activeSubPage == null) {
+            FloatingCapsuleTabBar(
+                selectedTab = selectedCapsuleTab,
+                onSelectTab = { selectedCapsuleTab = it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp)
             )
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (activeSubPage == null) 84.dp else 16.dp)
+        )
     }
 
     inspectedSubscription?.let { sub ->
@@ -445,9 +469,9 @@ fun SubscriptionAppContent(
 }
 
 private fun samplePreviewState(): SubscriptionUiState {
-    val today = LocalDate.of(2026, 12, 9)
+    val today = LocalDate.of(2026, 12, 10)
     val subs = SubscriptionPresets.createSampleSubscriptions(today)
-    val settings = AppSettings(monthlyBudget = 300.0)
+    val settings = AppSettings()
     return SubscriptionUiState(
         isLoaded = true,
         subscriptions = subs,
@@ -464,18 +488,32 @@ private fun samplePreviewState(): SubscriptionUiState {
     )
 }
 
-@Preview(showBackground = true, name = "Overview Light")
+@Preview(showBackground = true, name = "即将到来")
 @Composable
-fun OverviewScreenPreview() {
-    MyApplicationTheme(themeMode = com.yztaki.jilu.data.model.ThemeMode.LIGHT) {
-        SubscriptionAppContent(uiState = samplePreviewState())
+fun UpcomingScreenPreview() {
+    MyApplicationTheme(themeMode = ThemeMode.LIGHT) {
+        SubscriptionAppContent(
+            uiState = samplePreviewState(),
+            initialCapsuleTab = MainCapsuleTab.UPCOMING
+        )
     }
 }
 
-@Preview(showBackground = true, name = "Calendar Light")
+@Preview(showBackground = true, name = "订阅总览")
+@Composable
+fun OverviewScreenPreview() {
+    MyApplicationTheme(themeMode = ThemeMode.LIGHT) {
+        SubscriptionAppContent(
+            uiState = samplePreviewState(),
+            initialCapsuleTab = MainCapsuleTab.SUBSCRIPTIONS
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "扣费日历")
 @Composable
 fun CalendarScreenPreview() {
-    MyApplicationTheme(themeMode = com.yztaki.jilu.data.model.ThemeMode.LIGHT) {
+    MyApplicationTheme(themeMode = ThemeMode.LIGHT) {
         CalendarScreen(
             uiState = samplePreviewState(),
             onPreviousMonth = {},
@@ -487,10 +525,10 @@ fun CalendarScreenPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Analytics Dark")
+@Preview(showBackground = true, name = "支出统计 (深色)")
 @Composable
 fun AnalyticsScreenPreview() {
-    MyApplicationTheme(themeMode = com.yztaki.jilu.data.model.ThemeMode.DARK) {
+    MyApplicationTheme(themeMode = ThemeMode.DARK) {
         AnalyticsScreen(
             uiState = samplePreviewState(),
             onSubscriptionClick = {}

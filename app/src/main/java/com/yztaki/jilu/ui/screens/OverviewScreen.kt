@@ -9,29 +9,35 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -47,31 +53,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yztaki.jilu.data.model.AppSettings
-import com.yztaki.jilu.data.model.BillingCycle
 import com.yztaki.jilu.data.model.SortOption
 import com.yztaki.jilu.data.model.Subscription
 import com.yztaki.jilu.data.model.SubscriptionCategory
 import com.yztaki.jilu.data.model.SubscriptionStatus
-import com.yztaki.jilu.domain.ScheduledCharge
 import com.yztaki.jilu.domain.SubscriptionCalculator
 import com.yztaki.jilu.domain.SubscriptionSummary
 import com.yztaki.jilu.ui.StatusFilter
 import com.yztaki.jilu.ui.SubscriptionUiState
-import com.yztaki.jilu.ui.components.BrandAvatar
 import com.yztaki.jilu.ui.components.EmptyStateCard
-import com.yztaki.jilu.ui.components.MinimalCard
-import com.yztaki.jilu.ui.components.StatusPill
-import com.yztaki.jilu.ui.theme.AccentAmber
-import com.yztaki.jilu.ui.theme.AccentCoral
-import com.yztaki.jilu.ui.theme.AccentEmerald
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-
-private val shortDateFormatter = DateTimeFormatter.ofPattern("M月d日")
+import com.yztaki.jilu.ui.components.FrostedCircleButton
+import com.yztaki.jilu.ui.components.SubscriptionAvatar
+import com.yztaki.jilu.ui.components.SubscriptionGroupRow
+import com.yztaki.jilu.ui.components.formatSubscriptionRowSubtitle
+import com.yztaki.jilu.ui.theme.AccentOrange
 
 @Composable
 fun OverviewScreen(
@@ -82,65 +85,169 @@ fun OverviewScreen(
     onSortOptionChange: (SortOption) -> Unit,
     onSubscriptionClick: (Subscription) -> Unit,
     onAddClick: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onOpenAnalytics: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchExpanded by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    var statusMenuExpanded by remember { mutableStateOf(false) }
+
+    val bgColor = MaterialTheme.colorScheme.background
+    val isDark = bgColor.red < 0.2f
+    val activeSubscriptions = remember(uiState.subscriptions) {
+        uiState.subscriptions.filter { it.status == SubscriptionStatus.ACTIVE }
+    }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(bgColor),
+        contentPadding = PaddingValues(bottom = 112.dp)
     ) {
-        item(key = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "记录",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+        item(key = "top_header_and_bento") {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                // Warm taupe-gray ambient top wash matching Screenshot 2
+                val topGradient = if (isDark) {
+                    Brush.verticalGradient(
+                        0.0f to Color(0xFF23252E),
+                        0.55f to Color(0xFF151820),
+                        1.0f to bgColor
                     )
-                    Text(
-                        text = "${uiState.today.year}年${uiState.today.monthValue}月 · 清晰掌控每笔定期订阅",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    Brush.verticalGradient(
+                        0.0f to Color(0xFF6B6862),
+                        0.45f to Color(0xFFA6A39E),
+                        0.82f to Color(0xFFDDDCD9),
+                        1.0f to bgColor
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
-                        searchExpanded = !searchExpanded
-                        if (!searchExpanded && uiState.searchQuery.isNotEmpty()) {
-                            onSearchQueryChange("")
-                        }
-                    }) {
-                        Icon(
-                            imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                            contentDescription = "搜索订阅",
-                            tint = MaterialTheme.colorScheme.onSurface
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(215.dp)
+                        .background(topGradient)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 18.dp)
+                ) {
+                    Spacer(Modifier.height(10.dp))
+
+                    // Header row: "订阅" + Profile circle + Add circle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "订阅",
+                            fontSize = 31.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            letterSpacing = (-0.5).sp
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FrostedCircleButton(
+                                onClick = onOpenSettings,
+                                contentDescription = "设置与更新"
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Person,
+                                    contentDescription = "设置与更新",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            FrostedCircleButton(
+                                onClick = onAddClick,
+                                contentDescription = "添加订阅"
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "添加订阅",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
                     }
+
+                    Spacer(Modifier.height(18.dp))
+
+                    // Two-column Bento Summary Cards
+                    BentoSummaryRow(
+                        summary = uiState.summary,
+                        settings = uiState.settings,
+                        activeSubscriptions = activeSubscriptions,
+                        onOpenAnalytics = onOpenAnalytics
+                    )
+                }
+            }
+        }
+
+        item(key = "section_toolbar") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 18.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box {
-                        IconButton(onClick = { sortMenuExpanded = true }) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { statusMenuExpanded = true }
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val headerLabel = when (uiState.statusFilter) {
+                                StatusFilter.ALL -> "所有订阅"
+                                StatusFilter.ACTIVE -> "活跃订阅"
+                                StatusFilter.PAUSED -> "已暂停订阅"
+                                StatusFilter.CANCELLED -> "已取消订阅"
+                            }
+                            Text(
+                                text = headerLabel,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                contentDescription = "排序方式",
-                                tint = MaterialTheme.colorScheme.onSurface
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "筛选状态",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
+
                         DropdownMenu(
-                            expanded = sortMenuExpanded,
-                            onDismissRequest = { sortMenuExpanded = false }
+                            expanded = statusMenuExpanded,
+                            onDismissRequest = { statusMenuExpanded = false }
                         ) {
-                            SortOption.entries.forEach { option ->
+                            StatusFilter.entries.forEach { filter ->
+                                val count = when (filter) {
+                                    StatusFilter.ALL -> uiState.subscriptions.size
+                                    StatusFilter.ACTIVE -> uiState.summary.activeCount
+                                    StatusFilter.PAUSED -> uiState.summary.pausedCount
+                                    StatusFilter.CANCELLED -> uiState.summary.cancelledCount
+                                }
                                 DropdownMenuItem(
-                                    text = { Text(option.displayName) },
-                                    trailingIcon = if (uiState.sortOption == option) {
+                                    text = { Text("${filter.label} ($count)") },
+                                    trailingIcon = if (uiState.statusFilter == filter) {
                                         {
                                             Icon(
                                                 imageVector = Icons.Rounded.Check,
@@ -150,137 +257,112 @@ fun OverviewScreen(
                                         }
                                     } else null,
                                     onClick = {
-                                        onSortOptionChange(option)
-                                        sortMenuExpanded = false
+                                        onStatusFilterChange(filter)
+                                        statusMenuExpanded = false
                                     }
                                 )
                             }
                         }
                     }
-                }
-            }
-        }
 
-        item(key = "search_bar") {
-            AnimatedVisibility(visible = searchExpanded || uiState.searchQuery.isNotEmpty()) {
-                OutlinedTextField(
-                    value = uiState.searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("搜索名称、分类、支付方式或备注") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    leadingIcon = {
-                        Icon(Icons.Rounded.Search, contentDescription = null)
-                    },
-                    trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "清除")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            searchExpanded = !searchExpanded
+                            if (!searchExpanded && uiState.searchQuery.isNotEmpty()) {
+                                onSearchQueryChange("")
+                            }
+                        }) {
+                            Icon(
+                                imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                                contentDescription = "搜索订阅",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { sortMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapVert,
+                                    contentDescription = "排序方式",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false }
+                            ) {
+                                SortOption.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.displayName) },
+                                        trailingIcon = if (uiState.sortOption == option) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            onSortOptionChange(option)
+                                            sortMenuExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
-                    } else null,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    )
-                )
-            }
-        }
-
-        item(key = "hero_summary") {
-            HeroSummaryCard(
-                summary = uiState.summary,
-                settings = uiState.settings
-            )
-        }
-
-        if (uiState.summary.upcomingWithin7Days.isNotEmpty()) {
-            item(key = "upcoming_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "7 天内即将扣费",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "${uiState.summary.upcomingWithin7Days.size} 笔",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(
-                            items = uiState.summary.upcomingWithin7Days,
-                            key = { "up-${it.subscription.id}-${it.billingDate}" }
-                        ) { charge ->
-                            UpcomingChargeMiniCard(
-                                charge = charge,
-                                today = uiState.today,
-                                settings = uiState.settings,
-                                onClick = { onSubscriptionClick(charge.subscription) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "filters") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(StatusFilter.entries) { filter ->
-                        val count = when (filter) {
-                            StatusFilter.ALL -> uiState.subscriptions.size
-                            StatusFilter.ACTIVE -> uiState.summary.activeCount
-                            StatusFilter.PAUSED -> uiState.summary.pausedCount
-                            StatusFilter.CANCELLED -> uiState.summary.cancelledCount
-                        }
-                        FilterChip(
-                            selected = uiState.statusFilter == filter,
-                            onClick = { onStatusFilterChange(filter) },
-                            label = { Text("${filter.label} ($count)") },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
                     }
                 }
 
-                val usedCategories = remember(uiState.subscriptions) {
-                    uiState.subscriptions.map { it.category }.distinct()
-                }
-                if (usedCategories.size > 1) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = uiState.selectedCategory == null,
-                                onClick = { onCategoryFilterChange(null) },
-                                label = { Text("全部分类") },
-                                shape = RoundedCornerShape(12.dp)
+                AnimatedVisibility(visible = searchExpanded || uiState.searchQuery.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = uiState.searchQuery,
+                            onValueChange = onSearchQueryChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("搜索名称、分类、支付方式或备注") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { onSearchQueryChange("") }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "清除")
+                                    }
+                                }
+                            } else null,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                             )
+                        )
+
+                        val usedCategories = remember(uiState.subscriptions) {
+                            uiState.subscriptions.map { it.category }.distinct()
                         }
-                        items(usedCategories) { category ->
-                            FilterChip(
-                                selected = uiState.selectedCategory == category,
-                                onClick = {
-                                    onCategoryFilterChange(
-                                        if (uiState.selectedCategory == category) null else category
+                        if (usedCategories.size > 1) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = uiState.selectedCategory == null,
+                                        onClick = { onCategoryFilterChange(null) },
+                                        label = { Text("全部分类") },
+                                        shape = RoundedCornerShape(12.dp)
                                     )
-                                },
-                                label = { Text(category.displayName) },
-                                shape = RoundedCornerShape(12.dp)
-                            )
+                                }
+                                items(usedCategories) { cat ->
+                                    FilterChip(
+                                        selected = uiState.selectedCategory == cat,
+                                        onClick = {
+                                            onCategoryFilterChange(
+                                                if (uiState.selectedCategory == cat) null else cat
+                                            )
+                                        },
+                                        label = { Text(cat.displayName) },
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -288,385 +370,259 @@ fun OverviewScreen(
         }
 
         if (uiState.filteredSubscriptions.isEmpty()) {
-            item(key = "empty") {
-                val hasActiveFilters = uiState.searchQuery.isNotBlank() ||
+            item(key = "empty_list") {
+                val hasFilters = uiState.searchQuery.isNotBlank() ||
                     uiState.statusFilter != StatusFilter.ALL ||
                     uiState.selectedCategory != null
                 EmptyStateCard(
                     icon = Icons.Rounded.CreditCard,
-                    title = if (hasActiveFilters) "没有匹配的订阅" else "还没有添加订阅",
-                    subtitle = if (hasActiveFilters) {
-                        "试试调整筛选条件或清除搜索关键词"
+                    title = if (hasFilters) "没有匹配的订阅" else "还没有记录任何订阅",
+                    subtitle = if (hasFilters) {
+                        "点击“所有订阅 >”或清除搜索条件查看全部项目"
                     } else {
-                        "点击右下角按钮，记录你的第一项月付或年付订阅"
+                        "点击右上角 + 添加你的第一项订阅"
                     },
-                    actionLabel = if (hasActiveFilters) "清除筛选" else "添加订阅",
+                    actionLabel = if (hasFilters) "重置筛选" else "添加订阅",
                     onAction = {
-                        if (hasActiveFilters) {
+                        if (hasFilters) {
                             onSearchQueryChange("")
                             onStatusFilterChange(StatusFilter.ALL)
                             onCategoryFilterChange(null)
                         } else {
                             onAddClick()
                         }
-                    }
+                    },
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
                 )
             }
         } else {
-            items(
-                items = uiState.filteredSubscriptions,
-                key = { it.id }
-            ) { subscription ->
-                SubscriptionRowCard(
-                    subscription = subscription,
-                    settings = uiState.settings,
-                    today = uiState.today,
-                    onClick = { onSubscriptionClick(subscription) }
-                )
+            item(key = "grouped_subscriptions_card") {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                ) {
+                    Column {
+                        uiState.filteredSubscriptions.forEachIndexed { idx, sub ->
+                            SubscriptionGroupRow(
+                                subscription = sub,
+                                subtitle = formatSubscriptionRowSubtitle(sub, uiState.today),
+                                settings = uiState.settings,
+                                onClick = { onSubscriptionClick(sub) }
+                            )
+                            if (idx < uiState.filteredSubscriptions.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 71.dp, end = 16.dp),
+                                    thickness = 0.6.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun HeroSummaryCard(
+private fun BentoSummaryRow(
     summary: SubscriptionSummary,
-    settings: AppSettings
+    settings: AppSettings,
+    activeSubscriptions: List<Subscription>,
+    onOpenAnalytics: () -> Unit
 ) {
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF1E2B58),
-            Color(0xFF2D4696),
-            Color(0xFF3B5BDB)
-        )
-    )
-
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(gradient)
-            .padding(20.dp)
+            .height(166.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+        // Left Bento Card: 月均支出 & 年均支出 (tapping opens Analytics)
+        Surface(
+            modifier = Modifier
+                .weight(1.16f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(onClick = onOpenAnalytics),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "月均折算支出",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.78f)
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(17.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(AccentOrange),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                        Text(
+                            text = "月均支出",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text(
                         text = SubscriptionCalculator.formatMoney(
                             summary.monthlyNormalizedTotal,
                             settings.baseCurrency
                         ),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = Color.White
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.16f)
-                ) {
-                    Text(
-                        text = "基准 ${settings.baseCurrency.name}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HeroMetricPill(
-                    label = "年度预计",
-                    value = SubscriptionCalculator.formatMoney(
-                        summary.yearlyNormalizedTotal,
-                        settings.baseCurrency,
-                        compact = true
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-                HeroMetricPill(
-                    label = "本月实扣",
-                    value = SubscriptionCalculator.formatMoney(
-                        summary.currentMonthActualTotal,
-                        settings.baseCurrency,
-                        compact = true
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-                HeroMetricPill(
-                    label = "生效订阅",
-                    value = "${summary.activeCount} 项",
-                    modifier = Modifier.weight(0.75f)
-                )
-            }
-
-            val budget = settings.monthlyBudget
-            if (budget != null && budget > 0.0) {
-                val ratio = (summary.monthlyNormalizedTotal / budget).toFloat()
-                val progress = ratio.coerceIn(0f, 1f)
-                val barColor = when {
-                    ratio > 1.0f -> AccentCoral
-                    ratio > 0.85f -> AccentAmber
-                    else -> AccentEmerald
-                }
-                val statusText = if (ratio > 1.0f) {
-                    "超出预算 ${SubscriptionCalculator.formatMoney(summary.monthlyNormalizedTotal - budget, settings.baseCurrency, compact = true)}"
-                } else {
-                    "剩余预算 ${SubscriptionCalculator.formatMoney(budget - summary.monthlyNormalizedTotal, settings.baseCurrency, compact = true)}"
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "月度预算 ${SubscriptionCalculator.formatMoney(budget, settings.baseCurrency, compact = true)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.8f)
-                        )
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (ratio > 1.0f) Color(0xFFFECACA) else Color.White
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = barColor,
-                        trackColor = Color.White.copy(alpha = 0.2f)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroMetricPill(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.13f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.72f),
-            maxLines = 1
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun UpcomingChargeMiniCard(
-    charge: ScheduledCharge,
-    today: LocalDate,
-    settings: AppSettings,
-    onClick: () -> Unit
-) {
-    val days = java.time.temporal.ChronoUnit.DAYS.between(today, charge.billingDate)
-    val urgent = days <= 1L
-    MinimalCard(
-        modifier = Modifier.width(156.dp),
-        onClick = onClick,
-        cornerRadius = 18.dp,
-        contentPadding = PaddingValues(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BrandAvatar(
-                label = charge.subscription.badgeLabel,
-                colorHex = charge.subscription.brandColorHex,
-                size = 34.dp,
-                cornerRadius = 10.dp
-            )
-            StatusPill(
-                text = SubscriptionCalculator.formatCountdown(days),
-                containerColor = if (urgent) AccentCoral.copy(alpha = 0.14f) else AccentAmber.copy(alpha = 0.14f),
-                contentColor = if (urgent) AccentCoral else AccentAmber
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = charge.subscription.name,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = SubscriptionCalculator.formatMoney(charge.convertedAmount, settings.baseCurrency),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = charge.billingDate.format(shortDateFormatter),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-fun SubscriptionRowCard(
-    subscription: Subscription,
-    settings: AppSettings,
-    today: LocalDate,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isActive = subscription.status == SubscriptionStatus.ACTIVE
-    val nextDate = SubscriptionCalculator.nextBillingDate(subscription, today)
-    val daysUntil = SubscriptionCalculator.daysUntilNextBilling(subscription, today)
-    val monthlyEquiv = SubscriptionCalculator.monthlyNormalizedAmount(subscription, settings)
-    val showConvertedSub = subscription.currency != settings.baseCurrency || subscription.cycle != BillingCycle.MONTHLY
-
-    MinimalCard(
-        modifier = modifier,
-        onClick = onClick,
-        cornerRadius = 20.dp,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BrandAvatar(
-                label = subscription.badgeLabel,
-                colorHex = subscription.brandColorHex,
-                dimmed = !isActive
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = subscription.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (isActive) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        letterSpacing = (-0.5).sp
                     )
-                    if (!isActive) {
-                        StatusPill(
-                            text = subscription.status.displayName,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
 
-                val metaParts = buildList {
-                    add(subscription.category.displayName)
-                    add(subscription.cycle.displayName)
-                    if (subscription.paymentMethod.isNotBlank()) add(subscription.paymentMethod)
-                }
-                Text(
-                    text = metaParts.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant
                 )
 
-                if (isActive) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DateRange,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Text(
-                            text = "下次 ${nextDate.format(shortDateFormatter)}",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "年均支出",
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        val badgeColor = when {
-                            daysUntil <= 1L -> AccentCoral
-                            daysUntil <= 5L -> AccentAmber
-                            else -> MaterialTheme.colorScheme.primary
-                        }
-                        StatusPill(
-                            text = SubscriptionCalculator.formatCountdown(daysUntil),
-                            containerColor = badgeColor.copy(alpha = 0.12f),
-                            contentColor = badgeColor
-                        )
                     }
+                    Text(
+                        text = SubscriptionCalculator.formatMoney(
+                            summary.yearlyNormalizedTotal,
+                            settings.baseCurrency
+                        ),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        letterSpacing = (-0.3).sp
+                    )
                 }
             }
+        }
 
-            Spacer(Modifier.width(10.dp))
-
+        // Right Bento Card: Clustered icon bubbles + "5 个活跃 订阅"
+        Surface(
+            modifier = Modifier
+                .weight(0.84f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(onClick = onOpenAnalytics),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 2.dp
+        ) {
             Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = SubscriptionCalculator.formatMoney(
-                        subscription.amount,
-                        subscription.currency,
-                        compact = true
-                    ) + subscription.cycle.shortUnit,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isActive) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                ActiveBubbleCollage(
+                    subscriptions = activeSubscriptions.take(5),
+                    ringColor = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(84.dp)
                 )
-                if (showConvertedSub) {
+
+                Column {
                     Text(
-                        text = "≈ ${SubscriptionCalculator.formatMoney(monthlyEquiv, settings.baseCurrency, compact = true)}/月",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    fontSize = 27.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            ) {
+                                append(summary.activeCount.toString())
+                            }
+                            withStyle(
+                                SpanStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            ) {
+                                append(" 个活跃")
+                            }
+                        }
+                    )
+                    Text(
+                        text = "订阅",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+        }
+    }
+}
+
+private data class BubblePlacement(
+    val offsetX: Dp,
+    val offsetY: Dp,
+    val size: Dp
+)
+
+private val bubblePlacements = listOf(
+    BubblePlacement((-16).dp, (-10).dp, 38.dp),
+    BubblePlacement(22.dp, (-2).dp, 28.dp),
+    BubblePlacement((-2).dp, 20.dp, 34.dp),
+    BubblePlacement(24.dp, 24.dp, 22.dp),
+    BubblePlacement(8.dp, (-22).dp, 20.dp)
+)
+
+@Composable
+private fun ActiveBubbleCollage(
+    subscriptions: List<Subscription>,
+    ringColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        subscriptions.forEachIndexed { index, sub ->
+            val slot = bubblePlacements.getOrElse(index) { bubblePlacements.last() }
+            SubscriptionAvatar(
+                subscription = sub,
+                size = slot.size,
+                ringBorderColor = ringColor,
+                modifier = Modifier.offset(x = slot.offsetX, y = slot.offsetY)
+            )
         }
     }
 }

@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -47,10 +49,10 @@ import com.yztaki.jilu.data.model.Subscription
 import com.yztaki.jilu.domain.ScheduledCharge
 import com.yztaki.jilu.domain.SubscriptionCalculator
 import com.yztaki.jilu.ui.SubscriptionUiState
-import com.yztaki.jilu.ui.components.BrandAvatar
 import com.yztaki.jilu.ui.components.EmptyStateCard
 import com.yztaki.jilu.ui.components.MinimalCard
 import com.yztaki.jilu.ui.components.StatusPill
+import com.yztaki.jilu.ui.components.SubscriptionAvatar
 import com.yztaki.jilu.ui.theme.AccentAmber
 import com.yztaki.jilu.ui.theme.AccentCoral
 import com.yztaki.jilu.ui.theme.AccentEmerald
@@ -70,6 +72,7 @@ fun CalendarScreen(
     onJumpCurrentMonth: () -> Unit,
     onToggleDate: (LocalDate) -> Unit,
     onSubscriptionClick: (Subscription) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val chargesByDate = remember(uiState.selectedMonthCharges) {
@@ -91,8 +94,9 @@ fun CalendarScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "calendar_header") {
@@ -101,17 +105,27 @@ fun CalendarScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "扣费日历",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "按日期查看每月实扣与即将到期时间线",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回"
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = "扣费日历",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "按日期查看每月实扣与即将到期时间线",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if (!isCurrentMonth) {
                     TextButton(onClick = onJumpCurrentMonth) {
@@ -411,11 +425,9 @@ private fun TimelineChargeCard(
 
             Spacer(Modifier.width(12.dp))
 
-            BrandAvatar(
-                label = charge.subscription.badgeLabel,
-                colorHex = charge.subscription.brandColorHex,
-                size = 40.dp,
-                cornerRadius = 12.dp
+            SubscriptionAvatar(
+                subscription = charge.subscription,
+                size = 40.dp
             )
 
             Spacer(Modifier.width(10.dp))

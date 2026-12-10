@@ -7,9 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.yztaki.jilu.ui.OverviewScreenPreview
 import com.yztaki.jilu.ui.SubscriptionApp
 import com.yztaki.jilu.ui.SubscriptionViewModel
+import com.yztaki.jilu.ui.UpcomingScreenPreview
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,8 +22,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Preview(showBackground = true, showSystemUi = true, name = "记录主界面")
+@Preview(showBackground = true, showSystemUi = true, name = "记录 · 即将到来")
 @Composable
 fun MainActivityPreview() {
-    OverviewScreenPreview()
+    UpcomingScreenPreview()
 }

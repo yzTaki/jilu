@@ -14,14 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -50,9 +53,9 @@ import com.yztaki.jilu.data.model.SubscriptionStatus
 import com.yztaki.jilu.domain.CategoryBreakdown
 import com.yztaki.jilu.domain.SubscriptionCalculator
 import com.yztaki.jilu.ui.SubscriptionUiState
-import com.yztaki.jilu.ui.components.BrandAvatar
 import com.yztaki.jilu.ui.components.EmptyStateCard
 import com.yztaki.jilu.ui.components.MinimalCard
+import com.yztaki.jilu.ui.components.SubscriptionAvatar
 import com.yztaki.jilu.ui.components.iconVector
 import kotlin.math.roundToInt
 
@@ -65,6 +68,7 @@ private enum class AnalyticsPeriod(val label: String) {
 fun AnalyticsScreen(
     uiState: SubscriptionUiState,
     onSubscriptionClick: (Subscription) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var period by remember { mutableStateOf(AnalyticsPeriod.MONTHLY) }
@@ -88,23 +92,34 @@ fun AnalyticsScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "analytics_header") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column {
-                    Text(
-                        text = "支出统计",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "洞察分类占比、计费周期与外币订阅分布",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回"
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = "支出统计",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "洞察分类占比、计费周期与外币订阅分布",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -376,11 +391,9 @@ fun AnalyticsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.width(22.dp)
                                     )
-                                    BrandAvatar(
-                                        label = sub.badgeLabel,
-                                        colorHex = sub.brandColorHex,
-                                        size = 36.dp,
-                                        cornerRadius = 10.dp
+                                    SubscriptionAvatar(
+                                        subscription = sub,
+                                        size = 36.dp
                                     )
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {

@@ -3,6 +3,7 @@ package com.yztaki.jilu.data.serialization
 import com.yztaki.jilu.data.model.AppSettings
 import com.yztaki.jilu.data.model.BillingCycle
 import com.yztaki.jilu.data.model.CurrencyCode
+import com.yztaki.jilu.data.model.IconPreset
 import com.yztaki.jilu.data.model.Subscription
 import com.yztaki.jilu.data.model.SubscriptionBackup
 import com.yztaki.jilu.data.model.SubscriptionCategory
@@ -120,6 +121,10 @@ object SubscriptionJsonCodec {
         sb.append("      \"status\": ").append(quote(sub.status.name)).append(",\n")
         sb.append("      \"brandColorHex\": ").append(sub.brandColorHex).append(",\n")
         sb.append("      \"iconText\": ").append(quote(sub.iconText)).append(",\n")
+        sb.append("      \"iconPreset\": ").append(quote(sub.iconPreset.name)).append(",\n")
+        if (sub.customIconBase64.isNotBlank()) {
+            sb.append("      \"customIconBase64\": ").append(quote(sub.customIconBase64)).append(",\n")
+        }
         sb.append("      \"paymentMethod\": ").append(quote(sub.paymentMethod)).append(",\n")
         sb.append("      \"note\": ").append(quote(sub.note)).append(",\n")
         sb.append("      \"autoRenew\": ").append(sub.autoRenew).append(",\n")
@@ -168,6 +173,8 @@ object SubscriptionJsonCodec {
         val status = SubscriptionStatus.fromNameOrDefault(map["status"] as? String)
         val brandColorHex = (map["brandColorHex"] as? Number)?.toLong() ?: category.colorHex
         val iconText = (map["iconText"] as? String).orEmpty()
+        val iconPreset = IconPreset.fromNameOrDefault(map["iconPreset"] as? String)
+        val customIconBase64 = (map["customIconBase64"] as? String).orEmpty()
         val paymentMethod = (map["paymentMethod"] as? String).orEmpty()
         val note = (map["note"] as? String).orEmpty()
         val autoRenew = (map["autoRenew"] as? Boolean) ?: true
@@ -184,6 +191,8 @@ object SubscriptionJsonCodec {
             status = status,
             brandColorHex = brandColorHex,
             iconText = iconText,
+            iconPreset = iconPreset,
+            customIconBase64 = customIconBase64,
             paymentMethod = paymentMethod,
             note = note,
             autoRenew = autoRenew,

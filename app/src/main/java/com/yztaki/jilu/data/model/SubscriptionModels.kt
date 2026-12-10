@@ -5,19 +5,38 @@ import java.util.UUID
 
 enum class BillingCycle(
     val displayName: String,
+    val subscriptionLabel: String,
     val shortUnit: String,
     val monthlyFactor: Double,
     val yearlyFactor: Double
 ) {
-    WEEKLY("周付", "/周", 52.0 / 12.0, 52.0),
-    MONTHLY("月付", "/月", 1.0, 12.0),
-    QUARTERLY("季付", "/季", 1.0 / 3.0, 4.0),
-    SEMI_ANNUAL("半年付", "/半年", 1.0 / 6.0, 2.0),
-    YEARLY("年付", "/年", 1.0 / 12.0, 1.0);
+    WEEKLY("周付", "按周订阅", "/周", 52.0 / 12.0, 52.0),
+    MONTHLY("月付", "按月订阅", "/月", 1.0, 12.0),
+    QUARTERLY("季付", "按季订阅", "/季", 1.0 / 3.0, 4.0),
+    SEMI_ANNUAL("半年付", "每半年订阅", "/半年", 1.0 / 6.0, 2.0),
+    YEARLY("年付", "按年订阅", "/年", 1.0 / 12.0, 1.0);
 
     companion object {
         fun fromNameOrDefault(name: String?): BillingCycle =
             entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: MONTHLY
+    }
+}
+
+enum class IconPreset(val displayName: String) {
+    MONOGRAM("字母圆标"),
+    ICLOUD("云朵"),
+    MUSIC("音乐"),
+    GAME("游戏"),
+    AI("AI 星芒"),
+    VIDEO("影音"),
+    GLOBE("网络/VPN"),
+    TELECOM("通信"),
+    SHOPPING("购物"),
+    PRODUCTIVITY("文档效率");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): IconPreset =
+            entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: MONOGRAM
     }
 }
 
@@ -106,6 +125,8 @@ data class Subscription(
     val status: SubscriptionStatus = SubscriptionStatus.ACTIVE,
     val brandColorHex: Long = 0xFF3B5BDB,
     val iconText: String = "",
+    val iconPreset: IconPreset = IconPreset.MONOGRAM,
+    val customIconBase64: String = "",
     val paymentMethod: String = "",
     val note: String = "",
     val autoRenew: Boolean = true,

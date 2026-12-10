@@ -1,5 +1,7 @@
 package com.yztaki.jilu.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.AlertDialog
@@ -61,11 +64,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -74,17 +79,21 @@ import androidx.compose.ui.window.DialogProperties
 import com.yztaki.jilu.data.model.AppSettings
 import com.yztaki.jilu.data.model.BillingCycle
 import com.yztaki.jilu.data.model.CurrencyCode
+import com.yztaki.jilu.data.model.IconPreset
 import com.yztaki.jilu.data.model.Subscription
 import com.yztaki.jilu.data.model.SubscriptionCategory
 import com.yztaki.jilu.data.model.SubscriptionPresets
 import com.yztaki.jilu.data.model.SubscriptionStatus
 import com.yztaki.jilu.domain.SubscriptionCalculator
-import com.yztaki.jilu.ui.components.BrandAvatar
+import com.yztaki.jilu.ui.components.IconImageCodec
 import com.yztaki.jilu.ui.components.MinimalCard
+import com.yztaki.jilu.ui.components.PresetOrMonogramAvatar
 import com.yztaki.jilu.ui.components.StatusPill
+import com.yztaki.jilu.ui.components.SubscriptionAvatar
 import com.yztaki.jilu.ui.theme.AccentAmber
 import com.yztaki.jilu.ui.theme.AccentCoral
 import com.yztaki.jilu.ui.theme.AccentEmerald
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -129,11 +138,9 @@ fun SubscriptionDetailSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BrandAvatar(
-                    label = subscription.badgeLabel,
-                    colorHex = subscription.brandColorHex,
-                    size = 54.dp,
-                    cornerRadius = 16.dp,
+                SubscriptionAvatar(
+                    subscription = subscription,
+                    size = 56.dp,
                     dimmed = subscription.status != SubscriptionStatus.ACTIVE
                 )
                 Spacer(Modifier.width(14.dp))
@@ -159,7 +166,7 @@ fun SubscriptionDetailSheet(
                             contentColor = pillFg
                         )
                         Text(
-                            text = "${subscription.category.displayName} · ${subscription.cycle.displayName}",
+                            text = "${subscription.category.displayName} · ${subscription.cycle.subscriptionLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -376,6 +383,8 @@ fun AddEditSubscriptionDialog(
     onSave: (Subscription, Boolean) -> Unit
 ) {
     val isNew = editing == null
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var name by remember(editing) { mutableStateOf(editing?.name.orEmpty()) }
     var amountText by remember(editing) {
@@ -394,6 +403,8 @@ fun AddEditSubscriptionDialog(
         mutableLongStateOf(editing?.brandColorHex ?: SubscriptionPresets.brandColorPalette.first())
     }
     var iconText by remember(editing) { mutableStateOf(editing?.iconText.orEmpty()) }
+    var iconPreset by remember(editing) { mutableStateOf(editing?.iconPreset ?: IconPreset.MONOGRAM) }
+    var customIconBase64 by remember(editing) { mutableStateOf(editing?.customIconBase64.orEmpty()) }
     var paymentMethod by remember(editing) { mutableStateOf(editing?.paymentMethod.orEmpty()) }
     var note by remember(editing) { mutableStateOf(editing?.note.orEmpty()) }
     var autoRenew by remember(editing) { mutableStateOf(editing?.autoRenew ?: true) }
@@ -401,19 +412,43 @@ fun AddEditSubscriptionDialog(
     var showDatePicker by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            IconImageCodec.encodeUriToBase64(context, uri)
+                .onSuccess { encoded ->
+                    customIconBase64 = encoded
+                    validationError = null
+                }
+                .onFailure { err ->
+                    validationError = "图片读取失败：${err.message ?: "请换一张图片试试"}"
+                }
+        }
+    }
+
+    val liveAvatarSub = remember(name, brandColorHex, iconText, iconPreset, customIconBase64) {
+        Subscription(
+            id = "live-avatar",
+            name = name.ifBlank { "订" },
+            amount = 0.0,
+            brandColorHex = brandColorHex,
+            iconText = iconText,
+            iconPreset = iconPreset,
+            customIconBase64 = customIconBase64
+        )
+    }
+
     val parsedAmount = amountText.trim().toDoubleOrNull()
     val previewSub = if (parsedAmount != null && parsedAmount >= 0.0) {
-        Subscription(
-            id = editing?.id ?: "preview",
-            name = name.ifBlank { "预览" },
+        liveAvatarSub.copy(
             amount = parsedAmount,
             currency = currency,
             cycle = cycle,
             category = category,
             firstBillingDate = firstBillingDate,
-            status = status,
-            brandColorHex = brandColorHex,
-            iconText = iconText
+            status = status
         )
     } else null
 
@@ -453,6 +488,8 @@ fun AddEditSubscriptionDialog(
                                             status = status,
                                             brandColorHex = brandColorHex,
                                             iconText = iconText.trim().take(2),
+                                            iconPreset = iconPreset,
+                                            customIconBase64 = customIconBase64,
                                             paymentMethod = paymentMethod.trim(),
                                             note = note.trim(),
                                             autoRenew = autoRenew,
@@ -489,11 +526,10 @@ fun AddEditSubscriptionDialog(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(SubscriptionPresets.presets) { preset ->
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(16.dp))
                                         .clickable {
                                             name = preset.name
                                             amountText = if (preset.defaultAmount % 1.0 == 0.0) {
@@ -506,20 +542,22 @@ fun AddEditSubscriptionDialog(
                                             category = preset.category
                                             brandColorHex = preset.brandColorHex
                                             iconText = preset.iconText
+                                            iconPreset = preset.iconPreset
+                                            customIconBase64 = ""
                                             paymentMethod = preset.paymentMethod
                                             validationError = null
                                         }
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        BrandAvatar(
+                                        PresetOrMonogramAvatar(
                                             label = preset.iconText,
                                             colorHex = preset.brandColorHex,
-                                            size = 28.dp,
-                                            cornerRadius = 8.dp
+                                            preset = preset.iconPreset,
+                                            size = 30.dp
                                         )
                                         Column {
                                             Text(
@@ -559,34 +597,66 @@ fun AddEditSubscriptionDialog(
                     }
                 }
 
-                MinimalCard(cornerRadius = 20.dp, contentPadding = PaddingValues(16.dp)) {
+                // Avatar & Basic Info Card
+                MinimalCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        BrandAvatar(
-                            label = iconText.trim().take(2).ifEmpty {
-                                name.trim().take(1).uppercase().ifEmpty { "订" }
-                            },
-                            colorHex = brandColorHex,
-                            size = 52.dp,
-                            cornerRadius = 15.dp
+                        SubscriptionAvatar(
+                            subscription = liveAvatarSub,
+                            size = 60.dp
                         )
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = {
-                                name = it
-                                validationError = null
-                            },
-                            label = { Text("订阅名称 *") },
-                            placeholder = { Text("如 ChatGPT Plus、iCloud+") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "订阅图标",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { imagePickerLauncher.launch("image/*") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Image,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(if (customIconBase64.isBlank()) "从相册选图" else "更换图片")
+                                }
+                                if (customIconBase64.isNotBlank()) {
+                                    TextButton(
+                                        onClick = { customIconBase64 = "" }
+                                    ) {
+                                        Text("恢复默认图标")
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Spacer(Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            name = it
+                            validationError = null
+                        },
+                        label = { Text("订阅名称 *") },
+                        placeholder = { Text("如 iCloud、原神、网易云音乐") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -607,9 +677,10 @@ fun AddEditSubscriptionDialog(
                         OutlinedTextField(
                             value = iconText,
                             onValueChange = { if (it.length <= 2) iconText = it },
-                            label = { Text("图标简称") },
+                            label = { Text("圆标文字") },
                             placeholder = { Text("1-2字") },
                             singleLine = true,
+                            enabled = customIconBase64.isBlank() && iconPreset == IconPreset.MONOGRAM,
                             modifier = Modifier.weight(0.8f)
                         )
                     }
@@ -650,7 +721,7 @@ fun AddEditSubscriptionDialog(
                             FilterChip(
                                 selected = cycle == option,
                                 onClick = { cycle = option },
-                                label = { Text(option.displayName) },
+                                label = { Text(option.subscriptionLabel) },
                                 shape = RoundedCornerShape(10.dp)
                             )
                         }
@@ -662,7 +733,7 @@ fun AddEditSubscriptionDialog(
                         val previewYearly = SubscriptionCalculator.yearlyNormalizedAmount(previewSub, settings)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -684,7 +755,31 @@ fun AddEditSubscriptionDialog(
                     }
                 }
 
-                MinimalCard(cornerRadius = 20.dp, contentPadding = PaddingValues(16.dp)) {
+                // Icon Style, Category & Brand Color Card
+                MinimalCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
+                    if (customIconBase64.isBlank()) {
+                        Text(
+                            text = "内置图标样式",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            IconPreset.entries.forEach { preset ->
+                                FilterChip(
+                                    selected = iconPreset == preset,
+                                    onClick = { iconPreset = preset },
+                                    label = { Text(preset.displayName) },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
+
                     Text(
                         text = "所属分类",
                         style = MaterialTheme.typography.labelMedium,
@@ -744,7 +839,8 @@ fun AddEditSubscriptionDialog(
                     }
                 }
 
-                MinimalCard(cornerRadius = 20.dp, contentPadding = PaddingValues(16.dp)) {
+                // Schedule & Notes Card
+                MinimalCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -756,7 +852,7 @@ fun AddEditSubscriptionDialog(
                     ) {
                         Column {
                             Text(
-                                text = "扣费基准日（首扣或下次扣费日）",
+                                text = "续费基准日（首扣或下次续费日）",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -797,7 +893,7 @@ fun AddEditSubscriptionDialog(
                         value = paymentMethod,
                         onValueChange = { paymentMethod = it },
                         label = { Text("支付方式（可选）") },
-                        placeholder = { Text("如 微信支付、支付宝、Visa 尾号 4242") },
+                        placeholder = { Text("如 微信支付、支付宝、Apple Pay") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -826,7 +922,7 @@ fun AddEditSubscriptionDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "标识到期后是否自动扣款",
+                                text = "开启后列表右侧显示自动续费标识",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -862,7 +958,7 @@ fun AddEditSubscriptionDialog(
                         value = note,
                         onValueChange = { note = it },
                         label = { Text("备注（可选）") },
-                        placeholder = { Text("记录账号邮箱、共享人数或取消提醒事项") },
+                        placeholder = { Text("记录账号、家庭共享成员或退订备忘") },
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth()

@@ -7,9 +7,11 @@ import com.yztaki.jilu.data.model.Subscription
 import com.yztaki.jilu.data.model.SubscriptionCategory
 import com.yztaki.jilu.data.model.SubscriptionStatus
 import java.text.DecimalFormat
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import kotlin.math.max
 
 data class ScheduledCharge(
@@ -17,6 +19,11 @@ data class ScheduledCharge(
     val billingDate: LocalDate,
     val originalAmount: Double,
     val convertedAmount: Double
+)
+
+data class UpcomingBucket(
+    val title: String,
+    val items: List<ScheduledCharge>
 )
 
 data class CategoryBreakdown(
@@ -45,7 +52,12 @@ data class SubscriptionSummary(
     val monthlyNormalizedTotal: Double,
     val yearlyNormalizedTotal: Double,
     val currentMonthActualTotal: Double,
+    val currentMonthRemainingTotal: Double,
+    val currentMonthPaidCount: Int,
     val currentMonthChargeCount: Int,
+    val currentMonthRenewalDays: Set<Int>,
+    val nextSpotlightCharge: ScheduledCharge?,
+    val upcomingBuckets: List<UpcomingBucket>,
     val activeCount: Int,
     val pausedCount: Int,
     val cancelledCount: Int,
@@ -60,6 +72,19 @@ object SubscriptionCalculator {
     private val twoDecimalFormat = DecimalFormat("#,##0.00")
     private val integerFormat = DecimalFormat("#,##0")
     private val compactDecimalFormat = DecimalFormat("#,##0.##")
+
+    private val chineseMonthNames = arrayOf(
+        "一月", "二月", "三月", "四月", "五月", "六月",
+        "七月", "八月", "九月", "十月", "十一月", "十二月"
+    )
+
+    private val chineseShortWeekdays = arrayOf("一", "二", "三", "四", "五", "六", "日")
+
+    fun chineseMonthName(monthValue: Int): String =
+        chineseMonthNames[(monthValue - 1).coerceIn(0, 11)]
+
+    fun chineseWeekdayShort(dayOfWeek: DayOfWeek): String =
+        chineseShortWeekdays[(dayOfWeek.value - 1).coerceIn(0, 6)]
 
     fun convertAmount(
         amount: Double,
@@ -225,6 +250,59 @@ object SubscriptionCalculator {
         return ChronoUnit.DAYS.between(referenceDate, next)
     }
 
+    fun buildUpcomingBuckets(
+        activeSubscriptions: List<Subscription>,
+        settings: AppSettings,
+        today: LocalDate
+    ): Pair<ScheduledCharge?, List<UpcomingBucket>> {
+        if (activeSubscriptions.isEmpty()) return null to emptyList()
+        val rates = settings.effectiveRatesToCny()
+
+        val allNextCharges = activeSubscriptions.map { sub ->
+            val nextDate = nextBillingDate(sub, today)
+            ScheduledCharge(
+                subscription = sub,
+                billingDate = nextDate,
+                originalAmount = sub.amount,
+                convertedAmount = convertAmount(sub.amount, sub.currency, settings.baseCurrency, rates)
+            )
+        }.sortedWith(
+            compareBy<ScheduledCharge> { it.billingDate }
+                .thenByDescending { it.convertedAmount }
+                .thenBy { it.subscription.name }
+        )
+
+        val spotlight = allNextCharges.firstOrNull()
+
+        val currentMonth = YearMonth.from(today)
+        val endOfCurrentWeek = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+        val endOfNextWeek = endOfCurrentWeek.plusWeeks(1)
+
+        val grouped = LinkedHashMap<String, MutableList<ScheduledCharge>>()
+        for (charge in allNextCharges) {
+            val date = charge.billingDate
+            val bucketTitle = when {
+                date == today -> "今天"
+                !date.isAfter(endOfCurrentWeek) -> "本周"
+                !date.isAfter(endOfNextWeek) -> "下周"
+                YearMonth.from(date) == currentMonth -> "${chineseMonthName(currentMonth.monthValue)}晚些时候"
+                else -> {
+                    val targetYm = YearMonth.from(date)
+                    val monthsAhead = ChronoUnit.MONTHS.between(currentMonth, targetYm)
+                    if (monthsAhead <= 11L) {
+                        chineseMonthName(date.monthValue)
+                    } else {
+                        "${date.year}年${chineseMonthName(date.monthValue)}"
+                    }
+                }
+            }
+            grouped.getOrPut(bucketTitle) { mutableListOf() }.add(charge)
+        }
+
+        val buckets = grouped.map { (title, items) -> UpcomingBucket(title, items) }
+        return spotlight to buckets
+    }
+
     fun computeSummary(
         subscriptions: List<Subscription>,
         settings: AppSettings,
@@ -240,6 +318,13 @@ object SubscriptionCalculator {
 
         val currentMonthCharges = scheduledChargesInMonth(active, YearMonth.from(today), settings)
         val currentMonthActual = currentMonthCharges.sumOf { it.convertedAmount }
+        val currentMonthRemaining = currentMonthCharges
+            .filter { !it.billingDate.isBefore(today) }
+            .sumOf { it.convertedAmount }
+        val currentMonthPaidCount = currentMonthCharges.count { it.billingDate.isBefore(today) }
+        val currentMonthRenewalDays = currentMonthCharges.map { it.billingDate.dayOfMonth }.toSet()
+
+        val (spotlight, upcomingBuckets) = buildUpcomingBuckets(active, settings, today)
 
         val upcomingWithin7Days = active.mapNotNull { sub ->
             val next = nextBillingDate(sub, today)
@@ -302,7 +387,12 @@ object SubscriptionCalculator {
             monthlyNormalizedTotal = monthlyTotal,
             yearlyNormalizedTotal = yearlyTotal,
             currentMonthActualTotal = currentMonthActual,
+            currentMonthRemainingTotal = currentMonthRemaining,
+            currentMonthPaidCount = currentMonthPaidCount,
             currentMonthChargeCount = currentMonthCharges.size,
+            currentMonthRenewalDays = currentMonthRenewalDays,
+            nextSpotlightCharge = spotlight,
+            upcomingBuckets = upcomingBuckets,
             activeCount = active.size,
             pausedCount = pausedCount,
             cancelledCount = cancelledCount,
@@ -325,6 +415,14 @@ object SubscriptionCalculator {
             else -> twoDecimalFormat.format(safe)
         }
         return "${currency.symbol}$formatted"
+    }
+
+    fun formatRenewalSubtitle(billingDate: LocalDate, today: LocalDate): String {
+        return when {
+            billingDate == today -> "于 今天 续费"
+            billingDate.year == today.year -> "于 ${billingDate.monthValue}月${billingDate.dayOfMonth}日 续费"
+            else -> "于 ${billingDate.year}年${billingDate.monthValue}月${billingDate.dayOfMonth}日 续费"
+        }
     }
 
     fun formatCountdown(days: Long): String = when {
