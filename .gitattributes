@@ -1,0 +1,4 @@
+# Ensure Unix shell scripts keep LF line endings on Linux CI even when checked out on Windows
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
