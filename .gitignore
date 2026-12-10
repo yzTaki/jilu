@@ -1,0 +1,36 @@
+# Gradle & Kotlin build caches
+.gradle/
+.kotlin/
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# Local IDE & SDK configuration
+*.iml
+/local.properties
+local.properties
+/.idea/caches/
+/.idea/libraries/
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+.DS_Store
+Thumbs.db
+
+# Signing keys & secrets (NEVER commit these!)
+*.jks
+*.keystore
+keystore.properties
+
+# Large local installers / temporary artifacts
+*.exe
+*.msi
+*.dmg
+*.zip
+*.apk
+*.aab
