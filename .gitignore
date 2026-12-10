@@ -26,6 +26,7 @@ Thumbs.db
 *.jks
 *.keystore
 keystore.properties
+keystore-base64.txt
 
 # Large local installers / temporary artifacts
 *.exe
