@@ -6,6 +6,19 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -355,78 +368,182 @@ fun SubscriptionAppContent(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        when (val subPage = activeSubPage) {
-            SubPage.CALENDAR -> CalendarScreen(
-                uiState = uiState,
-                onPreviousMonth = onPreviousMonth,
-                onNextMonth = onNextMonth,
-                onJumpCurrentMonth = onJumpCurrentMonth,
-                onToggleDate = onToggleDate,
-                onSubscriptionClick = { inspectedSubscriptionId = it.id },
-                onBack = { activeSubPage = null }
-            )
+        val togglePauseResume: (Subscription) -> Unit = { sub ->
+            val nextStatus = if (sub.status == SubscriptionStatus.ACTIVE) {
+                SubscriptionStatus.PAUSED
+            } else {
+                SubscriptionStatus.ACTIVE
+            }
+            onUpdateSubscriptionStatus(sub, nextStatus)
+        }
 
-            SubPage.ANALYTICS -> AnalyticsScreen(
-                uiState = uiState,
-                onSubscriptionClick = { inspectedSubscriptionId = it.id },
-                onBack = { activeSubPage = null }
-            )
-
-            SubPage.SETTINGS -> SettingsScreen(
-                uiState = uiState,
-                updateUiState = updateUiState,
-                onBaseCurrencyChange = onBaseCurrencyChange,
-                onMonthlyBudgetChange = onMonthlyBudgetChange,
-                onThemeModeChange = onThemeModeChange,
-                onUpdateExchangeRate = onUpdateExchangeRate,
-                onResetExchangeRates = onResetExchangeRates,
-                onExportJsonClick = onExportJsonClick,
-                onImportJsonClick = onImportJsonClick,
-                onLoadSampleData = onLoadSampleData,
-                onClearAllData = onClearAllData,
-                onCheckUpdateClick = onCheckUpdateClick,
-                onOpenGitHubClick = onOpenGitHubClick,
-                onBack = { activeSubPage = null }
-            )
-
-            null -> when (selectedCapsuleTab) {
-                MainCapsuleTab.UPCOMING -> UpcomingScreen(
+        // Hierarchical iOS-like push/pop spring transition between Main Tabs and SubPages
+        AnimatedContent(
+            targetState = activeSubPage,
+            transitionSpec = {
+                val offsetSpring = spring<androidx.compose.ui.unit.IntOffset>(
+                    dampingRatio = 0.85f,
+                    stiffness = 380f
+                )
+                val floatSpring = spring<Float>(
+                    dampingRatio = 0.85f,
+                    stiffness = 400f
+                )
+                when {
+                    // Pushing a detail sub-page onto main tab
+                    initialState == null && targetState != null -> {
+                        (slideInHorizontally(offsetSpring) { it / 3 } +
+                            scaleIn(floatSpring, initialScale = 0.96f) +
+                            fadeIn(spring(stiffness = 520f)))
+                            .togetherWith(
+                                slideOutHorizontally(offsetSpring) { -it / 6 } +
+                                    scaleOut(floatSpring, targetScale = 0.94f) +
+                                    fadeOut(spring(stiffness = 450f))
+                            )
+                            .apply { targetContentZIndex = 1f }
+                    }
+                    // Popping sub-page back to main tab
+                    initialState != null && targetState == null -> {
+                        (slideInHorizontally(offsetSpring) { -it / 6 } +
+                            scaleIn(floatSpring, initialScale = 0.94f) +
+                            fadeIn(spring(stiffness = 480f)))
+                            .togetherWith(
+                                slideOutHorizontally(offsetSpring) { it / 2 } +
+                                    fadeOut(spring(stiffness = 520f))
+                            )
+                            .apply { targetContentZIndex = 0f }
+                    }
+                    else -> {
+                        fadeIn(floatSpring) togetherWith fadeOut(floatSpring)
+                    }
+                } using SizeTransform(clip = false)
+            },
+            label = "subPageHierarchyTransition"
+        ) { subPage ->
+            when (subPage) {
+                SubPage.CALENDAR -> CalendarScreen(
                     uiState = uiState,
+                    onPreviousMonth = onPreviousMonth,
+                    onNextMonth = onNextMonth,
+                    onJumpCurrentMonth = onJumpCurrentMonth,
+                    onToggleDate = onToggleDate,
                     onSubscriptionClick = { inspectedSubscriptionId = it.id },
-                    onAddClick = {
-                        editingSubscription = null
-                        showEditor = true
-                    },
-                    onOpenSettings = { activeSubPage = SubPage.SETTINGS },
-                    onOpenCalendar = { activeSubPage = SubPage.CALENDAR }
+                    onBack = { activeSubPage = null }
                 )
 
-                MainCapsuleTab.SUBSCRIPTIONS -> OverviewScreen(
+                SubPage.ANALYTICS -> AnalyticsScreen(
                     uiState = uiState,
-                    onSearchQueryChange = onSearchQueryChange,
-                    onStatusFilterChange = onStatusFilterChange,
-                    onCategoryFilterChange = onCategoryFilterChange,
-                    onSortOptionChange = onSortOptionChange,
                     onSubscriptionClick = { inspectedSubscriptionId = it.id },
-                    onAddClick = {
-                        editingSubscription = null
-                        showEditor = true
-                    },
-                    onOpenSettings = { activeSubPage = SubPage.SETTINGS },
-                    onOpenAnalytics = { activeSubPage = SubPage.ANALYTICS }
+                    onBack = { activeSubPage = null }
                 )
+
+                SubPage.SETTINGS -> SettingsScreen(
+                    uiState = uiState,
+                    updateUiState = updateUiState,
+                    onBaseCurrencyChange = onBaseCurrencyChange,
+                    onMonthlyBudgetChange = onMonthlyBudgetChange,
+                    onThemeModeChange = onThemeModeChange,
+                    onUpdateExchangeRate = onUpdateExchangeRate,
+                    onResetExchangeRates = onResetExchangeRates,
+                    onExportJsonClick = onExportJsonClick,
+                    onImportJsonClick = onImportJsonClick,
+                    onLoadSampleData = onLoadSampleData,
+                    onClearAllData = onClearAllData,
+                    onCheckUpdateClick = onCheckUpdateClick,
+                    onOpenGitHubClick = onOpenGitHubClick,
+                    onBack = { activeSubPage = null }
+                )
+
+                null -> {
+                    // Directional spring slide between "即将到来" and "订阅"
+                    AnimatedContent(
+                        targetState = selectedCapsuleTab,
+                        transitionSpec = {
+                            val movingRight = targetState.ordinal > initialState.ordinal
+                            val tabSlideSpring = spring<androidx.compose.ui.unit.IntOffset>(
+                                dampingRatio = 0.82f,
+                                stiffness = 400f
+                            )
+                            val tabScaleSpring = spring<Float>(
+                                dampingRatio = 0.84f,
+                                stiffness = 420f
+                            )
+                            val enterOffset: (Int) -> Int = { full ->
+                                if (movingRight) full / 5 else -full / 5
+                            }
+                            val exitOffset: (Int) -> Int = { full ->
+                                if (movingRight) -full / 6 else full / 6
+                            }
+                            (slideInHorizontally(tabSlideSpring, enterOffset) +
+                                scaleIn(tabScaleSpring, initialScale = 0.975f) +
+                                fadeIn(spring(stiffness = 500f))) togetherWith
+                                (slideOutHorizontally(tabSlideSpring, exitOffset) +
+                                    scaleOut(tabScaleSpring, targetScale = 0.985f) +
+                                    fadeOut(spring(stiffness = 520f))) using SizeTransform(clip = false)
+                        },
+                        label = "capsuleTabSlide"
+                    ) { currentTab ->
+                        when (currentTab) {
+                            MainCapsuleTab.UPCOMING -> UpcomingScreen(
+                                uiState = uiState,
+                                onSubscriptionClick = { inspectedSubscriptionId = it.id },
+                                onEditSubscription = { target ->
+                                    editingSubscription = target
+                                    showEditor = true
+                                },
+                                onTogglePauseResume = togglePauseResume,
+                                onAddClick = {
+                                    editingSubscription = null
+                                    showEditor = true
+                                },
+                                onOpenSettings = { activeSubPage = SubPage.SETTINGS },
+                                onOpenCalendar = { activeSubPage = SubPage.CALENDAR }
+                            )
+
+                            MainCapsuleTab.SUBSCRIPTIONS -> OverviewScreen(
+                                uiState = uiState,
+                                onSearchQueryChange = onSearchQueryChange,
+                                onStatusFilterChange = onStatusFilterChange,
+                                onCategoryFilterChange = onCategoryFilterChange,
+                                onSortOptionChange = onSortOptionChange,
+                                onSubscriptionClick = { inspectedSubscriptionId = it.id },
+                                onEditSubscription = { target ->
+                                    editingSubscription = target
+                                    showEditor = true
+                                },
+                                onTogglePauseResume = togglePauseResume,
+                                onAddClick = {
+                                    editingSubscription = null
+                                    showEditor = true
+                                },
+                                onOpenSettings = { activeSubPage = SubPage.SETTINGS },
+                                onOpenAnalytics = { activeSubPage = SubPage.ANALYTICS }
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // Floating dual-capsule bottom tab bar on main screens
-        if (activeSubPage == null) {
+        // Floating dual-capsule bottom tab bar with spring tuck-away when entering sub-pages
+        AnimatedVisibility(
+            visible = activeSubPage == null,
+            enter = slideInVertically(
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
+                initialOffsetY = { it * 2 }
+            ) + fadeIn(spring(stiffness = 450f)),
+            exit = slideOutVertically(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                targetOffsetY = { it * 2 }
+            ) + fadeOut(spring(stiffness = 500f)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 14.dp)
+        ) {
             FloatingCapsuleTabBar(
                 selectedTab = selectedCapsuleTab,
-                onSelectTab = { selectedCapsuleTab = it },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 14.dp)
+                onSelectTab = { selectedCapsuleTab = it }
             )
         }
 

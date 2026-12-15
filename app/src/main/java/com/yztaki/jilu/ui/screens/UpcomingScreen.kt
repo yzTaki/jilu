@@ -1,8 +1,9 @@
 package com.yztaki.jilu.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +55,8 @@ import com.yztaki.jilu.ui.components.EmptyStateCard
 import com.yztaki.jilu.ui.components.FrostedCircleButton
 import com.yztaki.jilu.ui.components.FrostedProgressProfilePill
 import com.yztaki.jilu.ui.components.SubscriptionAvatar
-import com.yztaki.jilu.ui.components.SubscriptionGroupRow
+import com.yztaki.jilu.ui.components.SwipeableSubscriptionGroupRow
+import com.yztaki.jilu.ui.components.springClickable
 import com.yztaki.jilu.ui.theme.AccentOrange
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -60,6 +66,8 @@ import java.time.YearMonth
 fun UpcomingScreen(
     uiState: SubscriptionUiState,
     onSubscriptionClick: (Subscription) -> Unit,
+    onEditSubscription: (Subscription) -> Unit = {},
+    onTogglePauseResume: (Subscription) -> Unit = {},
     onAddClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCalendar: () -> Unit,
@@ -69,6 +77,7 @@ fun UpcomingScreen(
     val settings = uiState.settings
     val today = uiState.today
     val bgColor = MaterialTheme.colorScheme.background
+    var revealedSwipeKey by remember { mutableStateOf<String?>(null) }
 
     val upcoming7DayDates = remember(today) {
         (0L..6L).map { today.plusDays(it) }
@@ -215,6 +224,11 @@ fun UpcomingScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateItem(
+                            fadeInSpec = spring(stiffness = 420f),
+                            placementSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
+                            fadeOutSpec = spring(stiffness = 420f)
+                        )
                         .padding(horizontal = 18.dp)
                         .padding(top = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -228,25 +242,39 @@ fun UpcomingScreen(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .animateContentSize(
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f)
+                            )
                     ) {
                         Column {
                             bucket.items.forEachIndexed { idx, charge ->
-                                SubscriptionGroupRow(
-                                    subscription = charge.subscription,
-                                    subtitle = SubscriptionCalculator.formatRenewalSubtitle(
-                                        charge.billingDate,
-                                        today
-                                    ),
-                                    settings = settings,
-                                    onClick = { onSubscriptionClick(charge.subscription) }
-                                )
-                                if (idx < bucket.items.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 71.dp, end = 16.dp),
-                                        thickness = 0.6.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant
+                                val rowKey = "up-${charge.subscription.id}-${charge.billingDate}"
+                                key(rowKey) {
+                                    SwipeableSubscriptionGroupRow(
+                                        subscription = charge.subscription,
+                                        subtitle = SubscriptionCalculator.formatRenewalSubtitle(
+                                            charge.billingDate,
+                                            today
+                                        ),
+                                        settings = settings,
+                                        isRevealed = revealedSwipeKey == rowKey,
+                                        onRevealChange = { open ->
+                                            revealedSwipeKey = if (open) rowKey else if (revealedSwipeKey == rowKey) null else revealedSwipeKey
+                                        },
+                                        onClick = { onSubscriptionClick(charge.subscription) },
+                                        onEdit = onEditSubscription,
+                                        onTogglePauseResume = onTogglePauseResume
                                     )
+                                    if (idx < bucket.items.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 71.dp, end = 16.dp),
+                                            thickness = 0.6.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -293,7 +321,10 @@ private fun SpotlightRenewalSection(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onSubscriptionClick(sub) },
+            .springClickable(
+                pressedScale = 0.975f,
+                onClick = { onSubscriptionClick(sub) }
+            ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -338,8 +369,8 @@ private fun RollingSevenDayStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .springClickable(pressedScale = 0.975f, onClick = onClick)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -414,8 +445,11 @@ private fun MonthlyRemainingCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick),
+            .springClickable(
+                pressedScale = 0.972f,
+                showIndication = true,
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(24.dp),
         color = cardColor,
         shadowElevation = 4.dp

@@ -1,5 +1,13 @@
 package com.yztaki.jilu.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +40,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -181,41 +190,55 @@ fun AnalyticsScreen(
                             highlightedCategory = highlightedCategory,
                             modifier = Modifier.size(196.dp)
                         )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = selectedBreakdown?.category?.displayName ?: period.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            val centerAmount = when {
-                                selectedBreakdown != null && period == AnalyticsPeriod.MONTHLY ->
-                                    selectedBreakdown.monthlyAmount
-                                selectedBreakdown != null ->
-                                    selectedBreakdown.yearlyAmount
-                                else -> totalAmount
+                        AnimatedContent(
+                            targetState = Pair(selectedBreakdown, period),
+                            transitionSpec = {
+                                (fadeIn(spring(stiffness = 500f)) + scaleIn(spring(dampingRatio = 0.75f, stiffness = 450f), initialScale = 0.92f)) togetherWith
+                                    (fadeOut(spring(stiffness = 500f)) + scaleOut(targetScale = 0.94f))
+                            },
+                            label = "donutCenterContent"
+                        ) { (activeBreakdown, activePeriod) ->
+                            val activeTotal = if (activePeriod == AnalyticsPeriod.MONTHLY) {
+                                summary.monthlyNormalizedTotal
+                            } else {
+                                summary.yearlyNormalizedTotal
                             }
-                            Text(
-                                text = SubscriptionCalculator.formatMoney(
-                                    centerAmount,
-                                    settings.baseCurrency,
-                                    compact = true
-                                ),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (selectedBreakdown != null) {
-                                    "占比 ${(selectedBreakdown.percentage * 100f).roundToInt()}% · ${selectedBreakdown.count} 项"
-                                } else {
-                                    "共 ${summary.activeCount} 项生效"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = activeBreakdown?.category?.displayName ?: activePeriod.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val centerAmount = when {
+                                    activeBreakdown != null && activePeriod == AnalyticsPeriod.MONTHLY ->
+                                        activeBreakdown.monthlyAmount
+                                    activeBreakdown != null ->
+                                        activeBreakdown.yearlyAmount
+                                    else -> activeTotal
+                                }
+                                Text(
+                                    text = SubscriptionCalculator.formatMoney(
+                                        centerAmount,
+                                        settings.baseCurrency,
+                                        compact = true
+                                    ),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (activeBreakdown != null) {
+                                        "占比 ${(activeBreakdown.percentage * 100f).roundToInt()}% · ${activeBreakdown.count} 项"
+                                    } else {
+                                        "共 ${summary.activeCount} 项生效"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
 
@@ -436,6 +459,16 @@ private fun CategoryDonutChart(
     modifier: Modifier = Modifier
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val sweepProgress = remember { Animatable(0f) }
+    LaunchedEffect(breakdowns) {
+        sweepProgress.snapTo(0.12f)
+        sweepProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = 150f)
+        )
+    }
+
+    val progress = sweepProgress.value
     Canvas(modifier = modifier) {
         val strokeWidth = 24.dp.toPx()
         val inset = strokeWidth / 2f + 4.dp.toPx()
@@ -454,25 +487,29 @@ private fun CategoryDonutChart(
 
         if (breakdowns.isEmpty()) return@Canvas
 
+        val maxDrawAngle = 360f * progress
         val gapDegrees = if (breakdowns.size > 1) 3.5f else 0f
-        var startAngle = -90f
+        var accumulatedAngle = 0f
+
         breakdowns.forEach { item ->
+            if (accumulatedAngle >= maxDrawAngle) return@forEach
             val rawSweep = item.percentage * 360f
-            val sweep = (rawSweep - gapDegrees).coerceAtLeast(2f)
+            val visibleRaw = (maxDrawAngle - accumulatedAngle).coerceAtMost(rawSweep)
+            val sweep = (visibleRaw - gapDegrees).coerceAtLeast(1.5f)
             val isHighlighted = highlightedCategory == null || highlightedCategory == item.category
             val color = Color(item.category.colorHex).copy(alpha = if (isHighlighted) 1f else 0.28f)
             val activeStroke = if (highlightedCategory == item.category) strokeWidth + 4.dp.toPx() else strokeWidth
 
             drawArc(
                 color = color,
-                startAngle = startAngle,
+                startAngle = -90f + accumulatedAngle,
                 sweepAngle = sweep,
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
                 style = Stroke(width = activeStroke, cap = StrokeCap.Round)
             )
-            startAngle += rawSweep
+            accumulatedAngle += rawSweep
         }
     }
 }

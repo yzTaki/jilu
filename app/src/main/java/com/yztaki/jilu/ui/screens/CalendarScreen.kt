@@ -1,5 +1,13 @@
 package com.yztaki.jilu.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +61,7 @@ import com.yztaki.jilu.ui.components.EmptyStateCard
 import com.yztaki.jilu.ui.components.MinimalCard
 import com.yztaki.jilu.ui.components.StatusPill
 import com.yztaki.jilu.ui.components.SubscriptionAvatar
+import com.yztaki.jilu.ui.components.springClickable
 import com.yztaki.jilu.ui.theme.AccentAmber
 import com.yztaki.jilu.ui.theme.AccentCoral
 import com.yztaki.jilu.ui.theme.AccentEmerald
@@ -187,13 +196,37 @@ fun CalendarScreen(
 
                 Spacer(Modifier.height(8.dp))
 
-                MonthCalendarGrid(
-                    yearMonth = uiState.selectedMonth,
-                    today = uiState.today,
-                    selectedDate = uiState.selectedCalendarDate,
-                    chargesByDate = chargesByDate,
-                    onDateClick = onToggleDate
-                )
+                AnimatedContent(
+                    targetState = uiState.selectedMonth,
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        val slideSpring = spring<androidx.compose.ui.unit.IntOffset>(
+                            dampingRatio = 0.82f,
+                            stiffness = 400f
+                        )
+                        if (forward) {
+                            (slideInHorizontally(slideSpring) { it / 3 } + fadeIn(spring(stiffness = 500f))) togetherWith
+                                (slideOutHorizontally(slideSpring) { -it / 3 } + fadeOut(spring(stiffness = 500f)))
+                        } else {
+                            (slideInHorizontally(slideSpring) { -it / 3 } + fadeIn(spring(stiffness = 500f))) togetherWith
+                                (slideOutHorizontally(slideSpring) { it / 3 } + fadeOut(spring(stiffness = 500f)))
+                        } using SizeTransform(clip = true)
+                    },
+                    label = "calendarMonthSlide"
+                ) { animatedMonth ->
+                    val monthChargesForGrid = if (animatedMonth == uiState.selectedMonth) {
+                        chargesByDate
+                    } else {
+                        emptyMap()
+                    }
+                    MonthCalendarGrid(
+                        yearMonth = animatedMonth,
+                        today = uiState.today,
+                        selectedDate = uiState.selectedCalendarDate,
+                        chargesByDate = monthChargesForGrid,
+                        onDateClick = onToggleDate
+                    )
+                }
             }
         }
 
@@ -248,12 +281,20 @@ fun CalendarScreen(
                 items = displayedCharges,
                 key = { "cal-${it.subscription.id}-${it.billingDate}" }
             ) { charge ->
-                TimelineChargeCard(
-                    charge = charge,
-                    today = uiState.today,
-                    settings = uiState.settings,
-                    onClick = { onSubscriptionClick(charge.subscription) }
-                )
+                Box(
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = spring(stiffness = 450f),
+                        placementSpec = spring(dampingRatio = 0.78f, stiffness = 400f),
+                        fadeOutSpec = spring(stiffness = 450f)
+                    )
+                ) {
+                    TimelineChargeCard(
+                        charge = charge,
+                        today = uiState.today,
+                        settings = uiState.settings,
+                        onClick = { onSubscriptionClick(charge.subscription) }
+                    )
+                }
             }
         }
     }
@@ -328,6 +369,7 @@ private fun CalendarDayCell(
     Box(
         modifier = modifier
             .aspectRatio(0.95f)
+            .springClickable(pressedScale = 0.88f, onClick = onClick)
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
             .let {
@@ -336,8 +378,7 @@ private fun CalendarDayCell(
                 } else {
                     it
                 }
-            }
-            .clickable(onClick = onClick),
+            },
         contentAlignment = Alignment.Center
     ) {
         Column(

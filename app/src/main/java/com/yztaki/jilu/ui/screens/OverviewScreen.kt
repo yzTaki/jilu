@@ -1,6 +1,8 @@
 package com.yztaki.jilu.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,8 +75,9 @@ import com.yztaki.jilu.ui.SubscriptionUiState
 import com.yztaki.jilu.ui.components.EmptyStateCard
 import com.yztaki.jilu.ui.components.FrostedCircleButton
 import com.yztaki.jilu.ui.components.SubscriptionAvatar
-import com.yztaki.jilu.ui.components.SubscriptionGroupRow
+import com.yztaki.jilu.ui.components.SwipeableSubscriptionGroupRow
 import com.yztaki.jilu.ui.components.formatSubscriptionRowSubtitle
+import com.yztaki.jilu.ui.components.springClickable
 import com.yztaki.jilu.ui.theme.AccentOrange
 
 @Composable
@@ -84,6 +88,8 @@ fun OverviewScreen(
     onCategoryFilterChange: (SubscriptionCategory?) -> Unit,
     onSortOptionChange: (SortOption) -> Unit,
     onSubscriptionClick: (Subscription) -> Unit,
+    onEditSubscription: (Subscription) -> Unit = {},
+    onTogglePauseResume: (Subscription) -> Unit = {},
     onAddClick: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenAnalytics: () -> Unit = {},
@@ -92,6 +98,7 @@ fun OverviewScreen(
     var searchExpanded by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var statusMenuExpanded by remember { mutableStateOf(false) }
+    var revealedSwipeId by remember { mutableStateOf<String?>(null) }
 
     val bgColor = MaterialTheme.colorScheme.background
     val isDark = bgColor.red < 0.2f
@@ -403,21 +410,33 @@ fun OverviewScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .animateContentSize(
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f)
+                        )
                 ) {
                     Column {
                         uiState.filteredSubscriptions.forEachIndexed { idx, sub ->
-                            SubscriptionGroupRow(
-                                subscription = sub,
-                                subtitle = formatSubscriptionRowSubtitle(sub, uiState.today),
-                                settings = uiState.settings,
-                                onClick = { onSubscriptionClick(sub) }
-                            )
-                            if (idx < uiState.filteredSubscriptions.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 71.dp, end = 16.dp),
-                                    thickness = 0.6.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant
+                            key(sub.id) {
+                                SwipeableSubscriptionGroupRow(
+                                    subscription = sub,
+                                    subtitle = formatSubscriptionRowSubtitle(sub, uiState.today),
+                                    settings = uiState.settings,
+                                    isRevealed = revealedSwipeId == sub.id,
+                                    onRevealChange = { open ->
+                                        revealedSwipeId = if (open) sub.id else if (revealedSwipeId == sub.id) null else revealedSwipeId
+                                    },
+                                    onClick = { onSubscriptionClick(sub) },
+                                    onEdit = onEditSubscription,
+                                    onTogglePauseResume = onTogglePauseResume
                                 )
+                                if (idx < uiState.filteredSubscriptions.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 71.dp, end = 16.dp),
+                                        thickness = 0.6.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -445,8 +464,11 @@ private fun BentoSummaryRow(
             modifier = Modifier
                 .weight(1.16f)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(24.dp))
-                .clickable(onClick = onOpenAnalytics),
+                .springClickable(
+                    pressedScale = 0.968f,
+                    showIndication = true,
+                    onClick = onOpenAnalytics
+                ),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 2.dp
@@ -537,8 +559,11 @@ private fun BentoSummaryRow(
             modifier = Modifier
                 .weight(0.84f)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(24.dp))
-                .clickable(onClick = onOpenAnalytics),
+                .springClickable(
+                    pressedScale = 0.968f,
+                    showIndication = true,
+                    onClick = onOpenAnalytics
+                ),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 2.dp

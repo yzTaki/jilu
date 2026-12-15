@@ -1,5 +1,9 @@
 package com.yztaki.jilu.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +62,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -86,8 +93,17 @@ fun MinimalCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
+            .let {
+                if (onClick != null) {
+                    it.springClickable(
+                        pressedScale = 0.975f,
+                        showIndication = true,
+                        onClick = onClick
+                    )
+                } else {
+                    it
+                }
+            },
         shape = shape,
         color = containerColor,
         border = if (showBorder) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
@@ -356,10 +372,10 @@ fun FrostedCircleButton(
     Box(
         modifier = modifier
             .size(size)
+            .springClickable(pressedScale = 0.90f, onClick = onClick)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.18f))
-            .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-            .clickable(onClick = onClick),
+            .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
         content()
@@ -376,17 +392,23 @@ fun FrostedProgressProfilePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val progress = if (totalCount > 0) {
+    val targetProgress = if (totalCount > 0) {
         (paidCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
     } else 0f
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 200f),
+        label = "monthPaidRingProgress"
+    )
 
     Row(
         modifier = modifier
             .height(40.dp)
+            .springClickable(pressedScale = 0.93f, onClick = onClick)
             .clip(RoundedCornerShape(999.dp))
             .background(Color.White.copy(alpha = 0.18f))
             .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
             .padding(start = 5.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -408,11 +430,11 @@ fun FrostedProgressProfilePill(
                     size = arcSize,
                     style = Stroke(width = stroke)
                 )
-                if (progress > 0f) {
+                if (animatedProgress > 0.005f) {
                     drawArc(
                         color = Color.White,
                         startAngle = -90f,
-                        sweepAngle = progress * 360f,
+                        sweepAngle = animatedProgress * 360f,
                         useCenter = false,
                         topLeft = Offset(inset, inset),
                         size = arcSize,
@@ -443,7 +465,7 @@ enum class MainCapsuleTab(val label: String) {
 }
 
 /**
- * Floating frosted glass dual-capsule bottom tab bar matching Screenshot 1 & 2.
+ * Floating frosted glass dual-capsule bottom tab bar with physical spring sliding indicator pill.
  */
 @Composable
 fun FloatingCapsuleTabBar(
@@ -455,18 +477,31 @@ fun FloatingCapsuleTabBar(
     val capsuleBg = if (isDark) {
         Color(0xFF1F2430).copy(alpha = 0.94f)
     } else {
-        Color(0xFFFAFAFC).copy(alpha = 0.94f)
+        Color(0xFFFAFAFC).copy(alpha = 0.95f)
     }
     val selectedPillBg = if (isDark) {
-        Color.White.copy(alpha = 0.12f)
+        Color.White.copy(alpha = 0.14f)
     } else {
-        Color(0xFFE6E6EB).copy(alpha = 0.85f)
+        Color(0xFFE5E5EC).copy(alpha = 0.92f)
     }
     val borderColor = if (isDark) {
         Color.White.copy(alpha = 0.12f)
     } else {
         Color.Black.copy(alpha = 0.07f)
     }
+
+    val tabWidth = 98.dp
+    val tabGap = 4.dp
+    val pillHeight = 52.dp
+
+    val indicatorOffsetX by animateDpAsState(
+        targetValue = if (selectedTab == MainCapsuleTab.UPCOMING) 0.dp else tabWidth + tabGap,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = 440f
+        ),
+        label = "capsulePillSlide"
+    )
 
     Surface(
         modifier = modifier,
@@ -475,45 +510,78 @@ fun FloatingCapsuleTabBar(
         shadowElevation = 12.dp,
         border = BorderStroke(0.8.dp, borderColor)
     ) {
-        Row(
-            modifier = Modifier.padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MainCapsuleTab.entries.forEach { tab ->
-                val selected = selectedTab == tab
-                val contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                }
-                Column(
-                    modifier = Modifier
-                        .width(96.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) selectedPillBg else Color.Transparent)
-                        .clickable { onSelectTab(tab) }
-                        .padding(vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    when (tab) {
-                        MainCapsuleTab.UPCOMING -> OverlappingCirclesTabIcon(
+        Box(modifier = Modifier.padding(5.dp)) {
+            // Physical sliding capsule background pill
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffsetX)
+                    .width(tabWidth)
+                    .height(pillHeight)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(selectedPillBg)
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(tabGap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MainCapsuleTab.entries.forEach { tab ->
+                    val selected = selectedTab == tab
+                    val contentColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+                        },
+                        animationSpec = spring(stiffness = 500f),
+                        label = "tabColor_${tab.name}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 0.95f,
+                        animationSpec = spring(
+                            dampingRatio = 0.56f,
+                            stiffness = 480f
+                        ),
+                        label = "tabIconPop_${tab.name}"
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .width(tabWidth)
+                            .height(pillHeight)
+                            .clip(RoundedCornerShape(999.dp))
+                            .springClickable(
+                                pressedScale = 0.92f,
+                                onClick = { onSelectTab(tab) }
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+                    ) {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                        ) {
+                            when (tab) {
+                                MainCapsuleTab.UPCOMING -> OverlappingCirclesTabIcon(
+                                    color = contentColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                MainCapsuleTab.SUBSCRIPTIONS -> FourDotsGridTabIcon(
+                                    color = contentColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = tab.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             color = contentColor,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        MainCapsuleTab.SUBSCRIPTIONS -> FourDotsGridTabIcon(
-                            color = contentColor,
-                            modifier = Modifier.size(22.dp)
+                            maxLines = 1
                         )
                     }
-                    Text(
-                        text = tab.label,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = contentColor,
-                        maxLines = 1
-                    )
                 }
             }
         }
